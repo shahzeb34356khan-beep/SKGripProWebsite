@@ -7,8 +7,8 @@
 import http from "node:http";
 import { handleMessage, catalog } from "./agent.js";
 import { aiEnabled } from "./ai.js";
-import { alreadySeen } from "./memory.js";
-import { extractMessages, markReadAndTyping, sendText, validSignature } from "./whatsapp.js";
+import { alreadySeen, rememberRelay } from "./memory.js";
+import { extractMessages, forwardMedia, markReadAndTyping, sendText, validSignature } from "./whatsapp.js";
 
 const PORT = Number(process.env.PORT || 3000);
 const required = ["WHATSAPP_TOKEN", "WHATSAPP_PHONE_NUMBER_ID", "WHATSAPP_APP_SECRET", "WHATSAPP_VERIFY_TOKEN"];
@@ -22,13 +22,17 @@ async function processMessage(msg) {
   if (alreadySeen(msg.id)) return;
   console.log(`[in] ${msg.from}: ${msg.text || `<${msg.type}>`}`);
   markReadAndTyping(msg.id).catch(() => {});
-  const { reply, notifyOwner } = await handleMessage(msg);
-  if (reply) {
-    await sendText(msg.from, reply);
-    console.log(`[out] ${msg.from}: ${reply.replace(/\n/g, " ").slice(0, 120)}`);
+  for (const action of await handleMessage(msg)) {
+    const sentId = action.media
+      ? await forwardMedia(action.to, action.media, action.caption)
+      : await sendText(action.to, action.text);
+    const what = action.media ? `<${action.media.type}>` : action.text.replace(/\n/g, " ").slice(0, 120);
+    console.log(`[out] ${action.to}: ${what}${sentId ? "" : " (FAILED)"}`);
+    if (sentId && action.relayFor) rememberRelay(sentId, action.relayFor);
+    // Failure notices always go to the owner (e.g. a relay outside WhatsApp's 24-hour window).
+    const owner = (process.env.OWNER_NOTIFY_NUMBER || "").replace(/\D/g, "");
+    if (!sentId && action.ifFailed && owner) await sendText(owner, action.ifFailed);
   }
-  const owner = (process.env.OWNER_NOTIFY_NUMBER || "").replace(/\D/g, "");
-  if (notifyOwner && owner && owner !== msg.from) await sendText(owner, notifyOwner);
 }
 
 // Handle one customer at a time per number so replies stay in order.
