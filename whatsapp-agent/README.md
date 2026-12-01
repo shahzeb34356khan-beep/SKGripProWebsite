@@ -39,24 +39,32 @@ npm test                  # run the checks
 
 Create a key at <https://console.anthropic.com> and put it in `ANTHROPIC_API_KEY`. Without a key the bot still works, using keyword replies.
 
-## 4. Put it online
+## 4. Put it online (Render)
 
-The website is on GitHub Pages, which can only host static files. The bot needs a server that is always running. Any Node host works, for example **Render**, **Railway** or a VPS:
+The website is on GitHub Pages, which can only host static files. The bot needs a server that is always running. The repository includes a `render.yaml` file, so Render sets most things up for you:
 
-- **Root directory:** `whatsapp-agent`
-- **Build command:** `npm install`
-- **Start command:** `npm start`
-- **Environment variables:** everything from `.env.example`. Add them in the host's dashboard, never in git.
+1. Sign up at <https://render.com> with your GitHub account.
+2. Click **New > Blueprint**, choose the `SKGripProWebsite` repository and branch `main`.
+3. Render shows the `skgrippro-whatsapp-agent` service and asks for the secret values. Paste in:
+   - `WHATSAPP_TOKEN`: your permanent token
+   - `WHATSAPP_PHONE_NUMBER_ID`: your Phone number ID
+   - `WHATSAPP_APP_SECRET`: your App secret
+   - `ANTHROPIC_API_KEY`: your Claude key (leave empty for keyword replies only)
+   - `OWNER_NOTIFY_NUMBER`: your own WhatsApp number, digits only, e.g. `923454827323`
+4. Click **Apply**. Wait until the deploy shows **Live**, then open the service URL (e.g. `https://skgrippro-whatsapp-agent.onrender.com`). It should show `{"ok":true,...}`.
+5. In Render, open the service, go to **Environment**, and copy the value of `WHATSAPP_VERIFY_TOKEN` (Render generated it).
 
-> On Render you must deploy the **whole repository** with root directory `whatsapp-agent`, because the bot reads the product files in `../js/`.
+> **Free vs paid:** the free plan goes to sleep after 15 minutes without messages. The first message after that can take up to a minute to get a reply. For instant replies all day, change the instance type to **Starter** (about $7/month) in the service settings.
 
 Then in Meta: **WhatsApp > Configuration > Webhook > Edit**:
 
 - **Callback URL:** `https://YOUR-APP-URL/webhook`
-- **Verify token:** the same value as `WHATSAPP_VERIFY_TOKEN`
+- **Verify token:** the `WHATSAPP_VERIFY_TOKEN` value from step 5
 - Click **Verify and save**, then subscribe to the **messages** field.
 
-Send a WhatsApp message to your business number. The bot should reply. Opening `https://YOUR-APP-URL/` shows `{"ok":true,...}` when the server is up.
+Send a WhatsApp message to your business number. The bot should reply. If it doesn't, check the **Logs** tab in Render: every incoming message shows as `[in]` and every reply as `[out]`.
+
+Any Node.js 22 host works too (Railway, a VPS…): root directory `whatsapp-agent`, build `npm install`, start `npm start`, and the same environment variables. Deploy the whole repository, because the bot reads the product files in `../js/`.
 
 ## Files
 
