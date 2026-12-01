@@ -49,3 +49,18 @@ export function isPaused(phone) {
 export function resumeBot(phone) {
   paused.delete(phone);
 }
+
+/* Relay: remembers which customer each message forwarded to the owner belongs to,
+   so the owner can swipe-reply to it on WhatsApp. */
+const RELAY_MAX = 5000;
+const relayed = new Map(); // forwarded message id -> customer phone
+
+export function rememberRelay(messageId, customer) {
+  if (!messageId) return;
+  relayed.set(messageId, customer);
+  if (relayed.size > RELAY_MAX) relayed.delete(relayed.keys().next().value);
+}
+
+export function customerForRelay(messageId) {
+  return relayed.get(messageId) || null;
+}

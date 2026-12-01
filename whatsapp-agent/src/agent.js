@@ -1,4 +1,14 @@
-/** The brain: decides what to reply to each customer message. Independent of WhatsApp so it can be tested. */
+/**
+ * The brain: decides what to send for each incoming WhatsApp message.
+ * It does not talk to WhatsApp itself; it returns a list of "actions" that
+ * server.js (or the terminal simulator) carries out, so it is easy to test.
+ *
+ * Action shapes:
+ *   { to, text }                    send a text message
+ *   { to, media, caption }          forward a customer's photo / file / voice note
+ *   relayFor: "<customer>"          (optional) owner can swipe-reply to this message to answer that customer
+ *   ifFailed: "<text>"              (optional) tell the owner this if sending fails
+ */
 import { loadCatalog } from "./catalog.js";
 import { buildSystemPrompt } from "./prompt.js";
 import { ruleReply } from "./rules.js";
@@ -11,35 +21,109 @@ const HANDOFF_HOURS = Number(process.env.HUMAN_HANDOFF_HOURS || 12);
 
 export { catalog };
 
-/**
- * @param {{from: string, name?: string, type: string, text: string}} msg
- * @returns {Promise<{reply: string|null, notifyOwner: string|null}>}
- */
-export async function handleMessage(msg) {
-  const owner = (process.env.OWNER_NOTIFY_NUMBER || "").replace(/\D/g, "");
+const ownerNumber = () => (process.env.OWNER_NOTIFY_NUMBER || "").replace(/\D/g, "");
+
+/** Accepts 923001234567, +92 300 1234567 or 03001234567 (Pakistan local format). */
+export function normalizeNumber(raw) {
+  let n = String(raw || "").replace(/\D/g, "");
+  if (/^03\d{9}$/.test(n)) n = "92" + n.slice(1);
+  return n.length >= 8 && n.length <= 15 ? n : null;
+}
+
+const label = (msg) => `${msg.name || "Customer"} (+${msg.from})`;
+const MEDIA_WORD = { image: "photo", video: "video", document: "file", audio: "voice note", sticker: "sticker" };
+
+const OWNER_HELP =
+  "🤖 *Bot commands* (send from this number):\n\n" +
+  "*Swipe-reply* to any customer message I forwarded → your answer goes to that customer.\n" +
+  "*reply 923001234567 your message* → send a message to a customer.\n" +
+  "*bot on 923001234567* → the bot answers that customer again.\n" +
+  "*bot off 923001234567* → you take over that chat (bot goes quiet).\n\n" +
+  `Chats you take over go back to the bot automatically after ${HANDOFF_HOURS}h without a reply from you.`;
+
+/* ---------------------------------------------------------------- owner */
+
+function relayToCustomer(customer, msg) {
+  memory.pauseBot(customer, HANDOFF_HOURS); // the owner is handling this chat now
+  const failed = `⚠️ Could not deliver your message to +${customer}. WhatsApp only allows replies within 24 hours of the customer's last message, or the number is wrong.`;
+  if (msg.media) {
+    if (msg.text) memory.addTurn(customer, "assistant", msg.text);
+    return [{ to: customer, media: msg.media, caption: msg.text, ifFailed: failed }];
+  }
+  memory.addTurn(customer, "assistant", msg.text);
+  return [{ to: customer, text: msg.text, ifFailed: failed }];
+}
+
+function handleOwner(msg) {
+  const owner = msg.from;
   const text = (msg.text || "").trim();
 
-  // Owner commands: "bot on 923001234567" / "bot off 923001234567"
-  if (owner && msg.from === owner) {
-    const cmd = text.match(/^bot\s+(on|off)\s+\+?(\d{8,15})$/i);
-    if (cmd) {
-      if (cmd[1].toLowerCase() === "on") memory.resumeBot(cmd[2]);
-      else memory.pauseBot(cmd[2], HANDOFF_HOURS);
-      return { reply: `Bot turned ${cmd[1].toLowerCase()} for ${cmd[2]}.`, notifyOwner: null };
+  const toggle = text.match(/^bot\s+(on|off)\s+(.+)$/i);
+  if (toggle) {
+    const customer = normalizeNumber(toggle[2]);
+    if (!customer) return [{ to: owner, text: "Please write the number like this: bot on 923001234567" }];
+    if (toggle[1].toLowerCase() === "on") {
+      memory.resumeBot(customer);
+      return [{ to: owner, text: `✅ The bot is answering +${customer} again.` }];
     }
+    memory.pauseBot(customer, HANDOFF_HOURS);
+    return [{ to: owner, text: `✅ You have taken over +${customer}. Their messages will be forwarded to you.\nSend "bot on ${customer}" to give the chat back to the bot.` }];
   }
 
-  // A human is handling this customer: stay quiet.
-  if (memory.isPaused(msg.from)) return { reply: null, notifyOwner: null };
+  const reply = text.match(/^reply\s+(\+?[\d\s-]{8,20}?)\s+([\s\S]+)$/i);
+  if (reply) {
+    const customer = normalizeNumber(reply[1]);
+    if (!customer) return [{ to: owner, text: "Please write it like this: reply 923001234567 your message" }];
+    return relayToCustomer(customer, { ...msg, text: reply[2].trim() });
+  }
 
-  // Stickers, voice notes, locations, etc. without any text.
+  // Swipe-reply to a forwarded customer message.
+  const customer = msg.replyTo ? memory.customerForRelay(msg.replyTo) : null;
+  if (customer && (text || msg.media)) return relayToCustomer(customer, { ...msg, text });
+
+  if (msg.replyTo) {
+    return [{ to: owner, text: "I don't know which customer that message belongs to (the bot may have restarted). Please use: reply 923001234567 your message" }];
+  }
+  return [{ to: owner, text: OWNER_HELP }];
+}
+
+/* ------------------------------------------------------------- customer */
+
+/** A human is handling this chat: pass everything on to the owner, say nothing to the customer. */
+function forwardToOwner(msg, owner) {
+  if (msg.text) memory.addTurn(msg.from, "user", msg.text);
+  if (!owner) return [];
+  if (msg.media) {
+    return [{
+      to: owner, media: msg.media, relayFor: msg.from,
+      caption: `📎 ${label(msg)}${msg.text ? `:\n${msg.text}` : ""}`,
+      ifFailed: `📎 ${label(msg)} sent a ${MEDIA_WORD[msg.type] || msg.type}${msg.text ? `: "${msg.text}"` : ""}, but I could not forward it.`,
+    }];
+  }
+  return [{ to: owner, text: `💬 ${label(msg)}:\n${msg.text || `<${msg.type}>`}`, relayFor: msg.from }];
+}
+
+async function handleCustomer(msg, owner) {
+  // Reactions (👍 on a message) need no answer.
+  if (msg.type === "reaction") return [];
+
+  if (memory.isPaused(msg.from)) return forwardToOwner(msg, owner);
+
+  const text = (msg.text || "").trim();
+
+  // Photos, files and voice notes go to a human (damaged items, screenshots, questions by voice).
+  if (msg.media && msg.type !== "sticker") {
+    memory.pauseBot(msg.from, HANDOFF_HOURS);
+    const thanks = msg.type === "audio"
+      ? "Thanks for your voice note! 🎧 A team member will listen and reply soon."
+      : `Thanks, we received your ${MEDIA_WORD[msg.type] || "file"}! 📎 A team member will check it and reply soon.`;
+    memory.addTurn(msg.from, "user", text || `[sent a ${MEDIA_WORD[msg.type] || msg.type}]`);
+    memory.addTurn(msg.from, "assistant", thanks);
+    return [{ to: msg.from, text: thanks }, ...forwardToOwner({ ...msg, text: "" }, owner)];
+  }
+
   if (!text) {
-    const media = ["image", "video", "document"].includes(msg.type);
-    const reply = media
-      ? "Thanks, we received your file! 📎 A team member will check it and reply soon."
-      : "Thanks for your message! 😊 Please type your question and I'll help right away. (Voice notes: a team member will listen and reply soon.)";
-    const notifyOwner = media || msg.type === "audio" ? `📎 ${msg.name || msg.from} (+${msg.from}) sent a ${msg.type}. Please check WhatsApp.` : null;
-    return { reply, notifyOwner };
+    return [{ to: msg.from, text: "Thanks for your message! 😊 Please type your question and I'll help right away." }];
   }
 
   memory.addTurn(msg.from, "user", text);
@@ -47,14 +131,34 @@ export async function handleMessage(msg) {
   if (!result) result = ruleReply(text, catalog);
   memory.addTurn(msg.from, "assistant", result.text);
 
-  let notifyOwner = null;
-  const who = `${msg.name || "Customer"} (+${msg.from})`;
-  if (result.handoff) {
+  const actions = [{ to: msg.from, text: result.text }];
+  if (owner && result.handoff) {
     memory.pauseBot(msg.from, HANDOFF_HOURS);
-    notifyOwner = `🙋 ${who} needs a human.\nLast message: "${text}"\n\nBot is paused for this chat for ${HANDOFF_HOURS}h. Send "bot on ${msg.from}" to turn it back on.`;
-  } else if (result.order) {
+    actions.push({
+      to: owner, relayFor: msg.from,
+      text: `🙋 ${label(msg)} needs a human.\nLast message: "${text}"\n\n` +
+        `↩️ *Swipe-reply to this message* to answer them. Their next messages will be forwarded to you.\n` +
+        `Send "bot on ${msg.from}" to give the chat back to the bot.`,
+    });
+  } else if (owner && result.order) {
     const recent = memory.getHistory(msg.from).filter((m) => m.role === "user").slice(-5).map((m) => `- ${m.content}`).join("\n");
-    notifyOwner = `🛒 New order request from ${who}:\n${recent}\n\nPlease confirm price, availability and shipping with them.`;
+    actions.push({
+      to: owner, relayFor: msg.from,
+      text: `🛒 New order request from ${label(msg)}:\n${recent}\n\n↩️ Swipe-reply to this message to confirm price, availability and shipping with them.`,
+    });
+  } else if (result.handoff) {
+    memory.pauseBot(msg.from, HANDOFF_HOURS);
   }
-  return { reply: result.text, notifyOwner };
+  return actions;
+}
+
+/**
+ * @param {{id?: string, from: string, name?: string, type: string, text: string,
+ *          media?: {type: string, id: string, mime_type?: string, filename?: string}, replyTo?: string}} msg
+ * @returns {Promise<Array<object>>} actions to carry out
+ */
+export async function handleMessage(msg) {
+  const owner = ownerNumber();
+  if (owner && msg.from === owner) return handleOwner(msg);
+  return handleCustomer(msg, owner);
 }

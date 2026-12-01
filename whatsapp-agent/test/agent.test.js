@@ -9,7 +9,8 @@ const { loadCatalog } = await import("../src/catalog.js");
 const { ruleReply } = await import("../src/rules.js");
 const { buildSystemPrompt } = await import("../src/prompt.js");
 const { validSignature, extractMessages } = await import("../src/whatsapp.js");
-const { handleMessage } = await import("../src/agent.js");
+const { handleMessage, normalizeNumber } = await import("../src/agent.js");
+const memory = await import("../src/memory.js");
 
 const catalog = loadCatalog();
 
@@ -48,12 +49,73 @@ test("extracts text messages from a webhook payload", () => {
   assert.deepEqual(extractMessages(payload), [{ id: "wamid.1", from: "923000000000", name: "Ali", type: "text", text: "hi" }]);
 });
 
-test("human handoff pauses the bot and owner can turn it back on", async () => {
-  const from = "923009999999";
-  const first = await handleMessage({ from, type: "text", text: "agent please" });
-  assert.ok(first.notifyOwner.includes(from));
-  assert.equal((await handleMessage({ from, type: "text", text: "hello?" })).reply, null);
-  const cmd = await handleMessage({ from: "923001111111", type: "text", text: `bot on ${from}` });
-  assert.match(cmd.reply, /on/);
-  assert.ok((await handleMessage({ from, type: "text", text: "hello" })).reply);
+const OWNER = "923001111111";
+const toOwner = (actions) => actions.filter((a) => a.to === OWNER);
+const toCustomer = (actions, c) => actions.filter((a) => a.to === c);
+
+test("normalizes phone numbers", () => {
+  assert.equal(normalizeNumber("03001234567"), "923001234567");
+  assert.equal(normalizeNumber("+92 300 1234567"), "923001234567");
+  assert.equal(normalizeNumber("12"), null);
+});
+
+test("extracts media and swipe-reply context", () => {
+  const payload = { entry: [{ changes: [{ value: { messages: [
+    { id: "w2", from: "1", type: "image", image: { id: "m1", mime_type: "image/jpeg", caption: "broken" }, context: { id: "w0" } },
+  ] } }] }] };
+  const [m] = extractMessages(payload);
+  assert.deepEqual(m.media, { type: "image", id: "m1", mime_type: "image/jpeg" });
+  assert.equal(m.text, "broken");
+  assert.equal(m.replyTo, "w0");
+});
+
+test("handoff: owner is alerted, customer messages are forwarded, owner can swipe-reply", async () => {
+  const c = "923009999999";
+  const first = await handleMessage({ from: c, name: "Ali", type: "text", text: "agent please" });
+  assert.equal(toCustomer(first, c).length, 1);
+  const alert = toOwner(first)[0];
+  assert.match(alert.text, /needs a human/);
+  assert.equal(alert.relayFor, c);
+
+  // While paused the customer gets no bot reply; the owner gets the message.
+  const fwd = await handleMessage({ from: c, name: "Ali", type: "text", text: "my grip arrived broken" });
+  assert.equal(toCustomer(fwd, c).length, 0);
+  assert.match(toOwner(fwd)[0].text, /my grip arrived broken/);
+  assert.equal(toOwner(fwd)[0].relayFor, c);
+
+  // Owner swipe-replies to the forwarded message.
+  memory.rememberRelay("wamid.fwd1", c);
+  const relay = await handleMessage({ from: OWNER, type: "text", text: "Sorry! Please send a photo.", replyTo: "wamid.fwd1" });
+  assert.deepEqual(relay.map((a) => [a.to, a.text]), [[c, "Sorry! Please send a photo."]]);
+  assert.ok(relay[0].ifFailed);
+
+  // Owner gives the chat back to the bot.
+  const on = await handleMessage({ from: OWNER, type: "text", text: `bot on ${c}` });
+  assert.match(on[0].text, /answering/);
+  const back = await handleMessage({ from: c, type: "text", text: "hello" });
+  assert.equal(toCustomer(back, c).length, 1);
+});
+
+test("owner 'reply <number>' command sends to the customer and pauses the bot", async () => {
+  const c = "923008888888";
+  const r = await handleMessage({ from: OWNER, type: "text", text: "reply 0300 8888888 Your order is confirmed ✅\nThanks!" });
+  assert.deepEqual(r.map((a) => [a.to, a.text]), [[c, "Your order is confirmed ✅\nThanks!"]]);
+  const next = await handleMessage({ from: c, type: "text", text: "great" });
+  assert.equal(toCustomer(next, c).length, 0); // owner is handling it
+  assert.equal(toOwner(next).length, 1);
+});
+
+test("customer photos are acknowledged and forwarded to the owner", async () => {
+  const c = "923007777777";
+  const media = { type: "image", id: "m9", mime_type: "image/jpeg" };
+  const r = await handleMessage({ from: c, type: "image", text: "", media });
+  assert.match(toCustomer(r, c)[0].text, /photo/);
+  const fwd = toOwner(r)[0];
+  assert.deepEqual(fwd.media, media);
+  assert.equal(fwd.relayFor, c);
+});
+
+test("owner gets help for unknown messages, reactions are ignored", async () => {
+  assert.match((await handleMessage({ from: OWNER, type: "text", text: "hi" }))[0].text, /Swipe-reply/);
+  assert.deepEqual(await handleMessage({ from: "923006666666", type: "reaction", text: "" }), []);
 });

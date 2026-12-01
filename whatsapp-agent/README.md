@@ -8,7 +8,8 @@ A bot that answers your customers on WhatsApp 24/7. It uses the **official Whats
 - Reads products and contact details **directly from the website files** (`js/products.js`, `js/config.js`). When you change a price on the website, restart the bot and it knows the new price.
 - Never invents prices, delivery times or policies. Anything not on the website: "our team will confirm".
 - Takes orders: asks for product, quantity, name and city, then **sends you a WhatsApp alert** with the details.
-- **Human handoff:** if a customer types *human*, is upset, or the bot can't answer, the bot alerts you and goes quiet in that chat for 12 hours so you can take over. To turn it back on early, send this from your own number: `bot on 923001234567`. To silence it in a chat: `bot off 923001234567`.
+- **Human handoff:** if a customer types *human*, is upset, sends a photo or voice note, or the bot can't answer, the bot alerts you and goes quiet in that chat so you can take over.
+- **Relay:** you chat with customers from your **personal** WhatsApp. The bot forwards their messages and photos to you, and your replies go to them from the shop number. See [Talking to customers yourself](#talking-to-customers-yourself).
 - Shows blue ticks and a "typing…" indicator, remembers the last 20 messages of each chat, and ignores duplicate webhook deliveries.
 - **Works without AI too:** if no Claude key is set, or the AI is down, it falls back to built-in keyword replies.
 
@@ -50,7 +51,7 @@ The website is on GitHub Pages, which can only host static files. The bot needs 
    - `WHATSAPP_PHONE_NUMBER_ID`: your Phone number ID
    - `WHATSAPP_APP_SECRET`: your App secret
    - `ANTHROPIC_API_KEY`: your Claude key (leave empty for keyword replies only)
-   - `OWNER_NOTIFY_NUMBER`: your own WhatsApp number, digits only, e.g. `923454827323`
+   - `OWNER_NOTIFY_NUMBER`: your **personal** WhatsApp number, digits only, e.g. `923001234567`. It must be different from the bot's number.
 4. Click **Apply**. Wait until the deploy shows **Live**, then open the service URL (e.g. `https://skgrippro-whatsapp-agent.onrender.com`). It should show `{"ok":true,...}`.
 5. In Render, open the service, go to **Environment**, and copy the value of `WHATSAPP_VERIFY_TOKEN` (Render generated it).
 
@@ -78,8 +79,29 @@ Any Node.js 22 host works too (Railway, a VPS…): root directory `whatsapp-agen
 | `src/whatsapp.js` | Sends messages and verifies that webhooks come from Meta |
 | `src/memory.js` | Chat history, duplicate checks, paused chats (in memory) |
 
+## Talking to customers yourself
+
+The shop number is connected to the bot, so it no longer works in the WhatsApp app. You talk to customers through the bot from your personal number (`OWNER_NOTIFY_NUMBER`):
+
+| You want to… | Do this on your personal WhatsApp |
+|---|---|
+| Answer a customer | **Swipe-reply** (or long-press, then **Reply**) on any alert or forwarded message from the bot, and type your answer |
+| Message any customer | `reply 923001234567 your message` (`03001234567` also works) |
+| Take over a chat yourself | `bot off 923001234567` |
+| Give a chat back to the bot | `bot on 923001234567` |
+| See these commands | Send the bot any other message, e.g. `help` |
+
+- While you're handling a chat, the bot stays quiet there and forwards everything the customer sends, photos and voice notes included.
+- A chat goes back to the bot automatically after `HUMAN_HANDOFF_HOURS` (12 by default) without a reply from you.
+- Photos, videos, files and voice notes you send as a swipe-reply are passed on to the customer as well.
+- If a message can't be delivered (for example the customer last wrote more than 24 hours ago), the bot tells you.
+- Messages from your personal number are treated as commands, never as customer messages. To test the bot as a customer, use another phone.
+- After a restart (for example a new deploy, or the free plan waking up), swipe-replies to *older* forwarded messages don't work. Use `reply <number> …` for those.
+
+In the terminal simulator (`npm run chat`), start a line with `owner:` to act as the owner, and with `owner: >` to swipe-reply to the last forwarded message.
+
 ## Notes
 
 - Chat history and paused chats are kept in memory, so they reset when the server restarts.
-- WhatsApp only lets businesses send free-form replies within 24 hours of the customer's last message. The bot always replies immediately, so this is fine. Owner alerts work as long as you have messaged the business number in the last 24 hours. Send it "hi" once a day if you rely on alerts.
+- WhatsApp only lets businesses send free-form replies within 24 hours of the customer's last message. The bot always replies immediately, so this is fine. Alerts and forwarded messages reach you only if your personal number has messaged the shop number in the last 24 hours. Any command counts, so this happens naturally when you use the relay. Otherwise, send it "help" once a day.
 - AI replies use the `claude-opus-5-5` model (change it with `CLAUDE_MODEL`). Each reply costs a small amount of API credit.
