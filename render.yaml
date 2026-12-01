@@ -1,0 +1,40 @@
+# Render Blueprint for the SK GRIP PRO WhatsApp auto-reply agent.
+# Render > New > Blueprint > pick this repository. See whatsapp-agent/README.md.
+services:
+  - type: web
+    name: skgrippro-whatsapp-agent
+    runtime: node
+    plan: free            # free sleeps after 15 min idle; use "starter" for always-on replies
+    rootDir: whatsapp-agent
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /
+    autoDeploy: true
+    # The bot reads products from ../js/, so redeploy when those files change too.
+    buildFilter:
+      paths:
+        - whatsapp-agent/**
+        - js/config.js
+        - js/products.js
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: GRAPH_API_VERSION
+        value: v21.0
+      - key: CLAUDE_MODEL
+        value: claude-opus-5-5
+      - key: HUMAN_HANDOFF_HOURS
+        value: "12"
+      - key: WHATSAPP_VERIFY_TOKEN
+        generateValue: true   # Render creates a random value; copy it into Meta's webhook settings
+      # Secrets: Render asks you to paste these when you create the Blueprint.
+      - key: WHATSAPP_TOKEN
+        sync: false
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: WHATSAPP_APP_SECRET
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: OWNER_NOTIFY_NUMBER
+        sync: false
