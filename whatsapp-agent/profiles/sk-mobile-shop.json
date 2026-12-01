@@ -1,0 +1,20 @@
+{
+  "_help": "SK Mobile Shop bot settings. Fill in the empty fields. The bot only states facts written here; anything else it says the team will confirm. Restart/redeploy the bot after editing.",
+  "name": "SK Mobile Shop",
+  "tagline": "Mobile phones and accessories",
+  "about": "SK Mobile Shop is a local mobile phone shop.",
+  "phone": "",
+  "email": "",
+  "address": "",
+  "mapUrl": "",
+  "hours": "",
+  "currencySymbol": "Rs ",
+  "services": [
+    "Mobile phones",
+    "Mobile accessories"
+  ],
+  "items": [],
+  "notes": [
+    "Phone prices and stock change often, so the team confirms the price and availability of every model before a sale."
+  ]
+}

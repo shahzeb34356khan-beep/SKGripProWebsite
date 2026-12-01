@@ -19,6 +19,44 @@ function runSiteScript(file, sandboxWindow) {
   return sandboxWindow;
 }
 
+/**
+ * Which business this bot answers for:
+ *   BUSINESS_PROFILE not set -> SK GRIP PRO, products read from the website files.
+ *   BUSINESS_PROFILE=profiles/sk-mobile-shop.json -> that shop only, no website.
+ */
+export function loadBusiness(profile = process.env.BUSINESS_PROFILE) {
+  return profile ? loadProfile(path.resolve(here, "..", profile)) : loadCatalog();
+}
+
+/** A business that is not the website (e.g. SK Mobile Shop), described in a JSON file. */
+export function loadProfile(file) {
+  const p = JSON.parse(fs.readFileSync(file, "utf8"));
+  if (!p.name) throw new Error(`${file}: "name" is required`);
+  const list = (v) => (Array.isArray(v) ? v.map((x) => String(x).trim()).filter(Boolean) : []);
+  return {
+    kind: "shop",
+    store: {
+      name: String(p.name),
+      tagline: p.tagline || "",
+      about: p.about || "",
+      siteUrl: "",
+      currencySymbol: p.currencySymbol || "Rs ",
+      phone: p.phone || "",
+      email: p.email || "",
+      address: p.address || "",
+      mapUrl: p.mapUrl || "",
+      hours: p.hours || "",
+    },
+    services: list(p.services),
+    notes: list(p.notes),
+    products: (Array.isArray(p.items) ? p.items : []).filter((i) => i && i.name).map((i) => ({
+      name: String(i.name),
+      price: i.price === undefined || i.price === null || i.price === "" ? "" : String(i.price),
+      notes: i.notes ? String(i.notes) : "",
+    })),
+  };
+}
+
 export function loadCatalog(siteJsDir = SITE_JS) {
   const win = {};
   runSiteScript(path.join(siteJsDir, "config.js"), win);
@@ -27,6 +65,7 @@ export function loadCatalog(siteJsDir = SITE_JS) {
   const store = win.STORE_CONFIG || {};
   const products = Array.isArray(win.products) ? win.products : [];
   return {
+    kind: "website",
     store: {
       name: store.storeName || "SK GRIP PRO",
       tagline: store.tagline || "",

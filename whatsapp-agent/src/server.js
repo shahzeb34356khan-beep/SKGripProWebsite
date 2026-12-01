@@ -1,5 +1,5 @@
 /**
- * SK GRIP PRO WhatsApp auto-reply server.
+ * WhatsApp auto-reply server (SK GRIP PRO, or the business in BUSINESS_PROFILE).
  *   GET  /webhook  - Meta's one-time webhook verification
  *   POST /webhook  - incoming WhatsApp messages
  *   GET  /         - health check
@@ -91,5 +91,7 @@ const server = http.createServer((req, res) => {
 server.listen(PORT, () => {
   console.log(`${catalog.store.name} WhatsApp agent listening on :${PORT}`);
   console.log(`Replies: ${aiEnabled() ? "Claude AI (keyword replies as backup)" : "keyword replies (set ANTHROPIC_API_KEY for AI)"}`);
-  console.log(`Loaded ${catalog.products.length} products from the website files.`);
+  console.log(catalog.kind === "shop"
+    ? `Business profile: ${process.env.BUSINESS_PROFILE} (${catalog.products.length} items).`
+    : `Loaded ${catalog.products.length} products from the website files.`);
 });
