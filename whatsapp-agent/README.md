@@ -67,26 +67,26 @@ Send a WhatsApp message to your business number. The bot should reply. If it doe
 
 Any Node.js 22 host works too (Railway, a VPS…): root directory `whatsapp-agent`, build `npm install`, start `npm start`, and the same environment variables. Deploy the whole repository, because the bot reads the product files in `../js/`.
 
-## SK Mobile Shop (separate bot, separate number)
+## S.K Mobiles (separate bot, separate number)
 
-SK Mobile Shop customers are not SK GRIP PRO website customers, so the shop gets its **own bot on its own WhatsApp number**. The same code runs twice:
+S.K Mobiles customers are not SK GRIP PRO website customers, so the shop gets its **own bot on its own WhatsApp number**. The same code runs twice:
 
-| | SK GRIP PRO | SK Mobile Shop |
+| | SK GRIP PRO | S.K Mobiles |
 |---|---|---|
-| WhatsApp number | SK GRIP PRO number | SK Mobile Shop number |
+| WhatsApp number | SK GRIP PRO number | S.K Mobiles number |
 | Render service | `skgrippro-whatsapp-agent` | `skmobileshop-whatsapp-agent` |
 | Knows about | Website products, cart, shipping | Only what's in `profiles/sk-mobile-shop.json` |
 | `BUSINESS_PROFILE` | *(empty)* | `profiles/sk-mobile-shop.json` |
 
-The SK Mobile Shop bot never mentions SK GRIP PRO or the website, and SK GRIP PRO's bot never mentions the shop.
+The S.K Mobiles bot never mentions SK GRIP PRO or the website, and SK GRIP PRO's bot never mentions the shop.
 
 **Set it up:**
 
 1. Fill in `profiles/sk-mobile-shop.json`: address, Google Maps link, opening hours, phone, what you sell or repair, and (optional) items with fixed prices. Leave a field empty if you don't want the bot to say it. The bot never makes up prices, stock or timings: price questions for anything not listed go to you.
-2. In Meta, add the **SK Mobile Shop number** as a second phone number (same app is fine, or a new app) and copy its **Phone number ID**.
-3. In Render, open the Blueprint and click **Sync** (or **New > Blueprint** again). Render shows the new `skmobileshop-whatsapp-agent` service. Paste the **SK Mobile Shop** values for `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, plus `ANTHROPIC_API_KEY` and your personal `OWNER_NOTIFY_NUMBER`.
+2. In Meta, add the **S.K Mobiles number** as a second phone number (same app is fine, or a new app) and copy its **Phone number ID**.
+3. In Render, open the Blueprint and click **Sync** (or **New > Blueprint** again). Render shows the new `skmobileshop-whatsapp-agent` service. Paste the **S.K Mobiles** values for `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, plus `ANTHROPIC_API_KEY` and your personal `OWNER_NOTIFY_NUMBER`.
 4. Set that number's webhook in Meta to `https://YOUR-SKMOBILESHOP-URL/webhook` with that service's `WHATSAPP_VERIFY_TOKEN`.
-   > If both numbers are in the **same Meta app**, the app has one webhook URL. In that case use a **separate Meta app** for SK Mobile Shop so each number reaches its own bot.
+   > If both numbers are in the **same Meta app**, the app has one webhook URL. In that case use a **separate Meta app** for S.K Mobiles so each number reaches its own bot.
 
 Try it locally: `BUSINESS_PROFILE=profiles/sk-mobile-shop.json npm run chat`
 
@@ -101,7 +101,7 @@ Try it locally: `BUSINESS_PROFILE=profiles/sk-mobile-shop.json npm run chat`
 | `src/catalog.js` | Loads products and contact info from the website's `js/` files |
 | `src/whatsapp.js` | Sends messages and verifies that webhooks come from Meta |
 | `src/memory.js` | Chat history, duplicate checks, paused chats (in memory) |
-| `profiles/sk-mobile-shop.json` | Details for the separate SK Mobile Shop bot |
+| `profiles/sk-mobile-shop.json` | Details for the separate S.K Mobiles bot |
 
 ## Talking to customers yourself
 

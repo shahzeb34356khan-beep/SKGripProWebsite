@@ -124,14 +124,14 @@ test("SK Mobile Shop profile is separate from the website", async () => {
   const { loadBusiness } = await import("../src/catalog.js");
   const shop = loadBusiness("profiles/sk-mobile-shop.json");
   assert.equal(shop.kind, "shop");
-  assert.equal(shop.store.name, "SK Mobile Shop");
+  assert.equal(shop.store.name, "S.K Mobiles");
   const prompt = buildSystemPrompt(shop);
-  assert.match(prompt, /SK Mobile Shop/);
+  assert.match(prompt, /S\.K Mobiles/);
   assert.doesNotMatch(prompt, /SK GRIP PRO|github\.io|Magnetic Phone Stand/);
   for (const q of ["Assalam o alaikum", "iphone 13 price?", "I want to buy", "hello?"]) {
     assert.doesNotMatch(ruleReply(q, shop).text, /SK GRIP PRO|github\.io|shop\.html/);
   }
-  assert.match(ruleReply("aoa", shop).text, /SK Mobile Shop/);
+  assert.match(ruleReply("aoa", shop).text, /S\.K Mobiles/);
   assert.equal(ruleReply("screen repair", shop).handoff, true);
   assert.equal(loadBusiness(undefined).kind, "website");
 });

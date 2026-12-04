@@ -1,4 +1,4 @@
-# Render Blueprint for the WhatsApp auto-reply agents (SK GRIP PRO and SK Mobile Shop).
+# Render Blueprint for the WhatsApp auto-reply agents (SK GRIP PRO and S.K Mobiles).
 # Render > New > Blueprint > pick this repository. See whatsapp-agent/README.md.
 services:
   - type: web
@@ -39,7 +39,7 @@ services:
       - key: OWNER_NOTIFY_NUMBER
         sync: false
 
-  # ---- SK Mobile Shop: a separate bot on its own WhatsApp number ----
+  # ---- S.K Mobiles: a separate bot on its own WhatsApp number ----
   # Not connected to the SK GRIP PRO website. Shop details: whatsapp-agent/profiles/sk-mobile-shop.json
   - type: web
     name: skmobileshop-whatsapp-agent
@@ -66,7 +66,7 @@ services:
         value: "12"
       - key: WHATSAPP_VERIFY_TOKEN
         generateValue: true
-      # Use the SK Mobile Shop number's values here, NOT the SK GRIP PRO ones.
+      # Use the S.K Mobiles number's values here, NOT the SK GRIP PRO ones.
       - key: WHATSAPP_TOKEN
         sync: false
       - key: WHATSAPP_PHONE_NUMBER_ID

@@ -1,20 +1,31 @@
 {
-  "_help": "SK Mobile Shop bot settings. Fill in the empty fields. The bot only states facts written here; anything else it says the team will confirm. Restart/redeploy the bot after editing.",
-  "name": "SK Mobile Shop",
-  "tagline": "Mobile phones and accessories",
-  "about": "SK Mobile Shop is a local mobile phone shop.",
-  "phone": "",
+  "_help": "S.K Mobiles bot settings (separate from the SK GRIP PRO website). The bot only states facts written here; anything else it says the team will confirm. Fill in address, mapUrl and hours, then redeploy.",
+  "name": "S.K Mobiles",
+  "tagline": "Your Mobile Technology Partner",
+  "about": "S.K Mobiles is a mobile phone and accessories shop, together with S.K Perfume.",
+  "phone": "0334-8946966, 0341-7698886, 0348-9621144",
   "email": "",
   "address": "",
   "mapUrl": "",
   "hours": "",
   "currencySymbol": "Rs ",
   "services": [
-    "Mobile phones",
-    "Mobile accessories"
+    "iPhones",
+    "Android phones: Tecno, Infinix, Vivo, Oppo, Realme and more",
+    "Chargers, fast chargers, car chargers and data cables",
+    "Power banks and wireless chargers",
+    "AirPods-style earbuds, handsfree / earphones and headphones",
+    "Bluetooth and wireless speakers",
+    "Smart watches",
+    "Mobile covers and cases",
+    "Mobile holders, car brackets and tablet stands",
+    "Computer mouse, gaming mouse and keyboards",
+    "Ring fill lights and mini fans",
+    "S.K Perfume: perfumes"
   ],
   "items": [],
   "notes": [
-    "Phone prices and stock change often, so the team confirms the price and availability of every model before a sale."
+    "Phone prices and stock change often, so the team confirms the price, condition and availability of every model before a sale.",
+    "The shop has a JazzCash sign. Do not state any payment or JazzCash service details; the team confirms them."
   ]
 }
