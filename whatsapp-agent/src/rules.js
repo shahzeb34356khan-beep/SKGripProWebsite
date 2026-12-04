@@ -7,6 +7,7 @@ import { priceText, productUrl } from "./catalog.js";
 const has = (text, words) => words.some((w) => new RegExp(`\\b${w}\\b`, "i").test(text));
 
 export function ruleReply(text, catalog) {
+  if (catalog.kind === "shop") return shopRuleReply(text, catalog);
   const t = String(text || "").toLowerCase();
   const { store, products } = catalog;
   const shop = `${store.siteUrl}shop.html`;
@@ -80,4 +81,48 @@ export function ruleReply(text, catalog) {
     text: `Thanks for your message! I can help with products, prices, orders, shipping and returns. ` +
       `You can also browse ${shop}. Type *human* to talk to our team.`,
   };
+}
+
+/** Keyword replies for a business that is not the website (e.g. SK Mobile Shop). */
+function shopRuleReply(text, catalog) {
+  const t = String(text || "").toLowerCase();
+  const { store, services, products } = catalog;
+  const ask = "Please tell me the model / item you want and a team member will confirm the price and availability. 😊";
+
+  if (has(t, ["human", "agent", "person", "owner", "manager", "call me", "insaan", "banda", "repair", "sell", "exchange"])) {
+    return { text: "Sure! A team member will reply to you here soon. 🙏", handoff: true };
+  }
+  if (has(t, ["order", "buy", "purchase", "lena", "chahiye", "book", "reserve"])) {
+    return { text: "Great! 🛒 Please send:\n1. The model / item you want\n2. Quantity\n3. Your name\n\nWe will confirm the price and availability with you." };
+  }
+  if (has(t, ["price", "prices", "cost", "rate", "kitne", "kitna", "qeemat", "keemat", "how much"])) {
+    // Prices change often: a listed item gets its price, anything else goes to the team.
+    const item = products.find((p) => p.price && t.includes(p.name.toLowerCase()));
+    if (item) return { text: `*${item.name}*: ${store.currencySymbol}${item.price}${item.notes ? `\n${item.notes}` : ""}\n\nWould you like to buy it? 😊` };
+    return { text: "Thanks! 🙏 A team member will confirm the latest price and availability for you here soon.", handoff: true };
+  }
+  if (has(t, ["address", "location", "where", "kahan", "kidhar", "map", "timing", "timings", "hours", "open", "close", "band"])) {
+    const lines = [
+      store.address && `📍 ${store.address}`,
+      store.mapUrl && `🗺️ ${store.mapUrl}`,
+      store.hours && `🕒 ${store.hours}`,
+    ].filter(Boolean);
+    return lines.length
+      ? { text: lines.join("\n") }
+      : { text: "A team member will share our location and timings with you soon. 🙏", handoff: true };
+  }
+  if (has(t, ["contact", "phone", "email", "number", "call"])) {
+    const lines = [store.phone && `📞 ${store.phone}`, store.email && `✉️ ${store.email}`].filter(Boolean);
+    return { text: lines.length ? lines.join("\n") : "You can message us right here on WhatsApp. 😊" };
+  }
+  if (has(t, ["thanks", "thank you", "shukriya", "thx", "ok", "okay"])) {
+    return { text: "You're welcome! 😊 Anything else I can help with?" };
+  }
+  const offer = services.length ? "\n\nWe offer:\n" + services.map((x) => `- ${x}`).join("\n") : "";
+  if (has(t, ["hi", "hello", "hey", "salam", "assalam", "aoa", "assalamualaikum", "hlo"])) {
+    return {
+      text: `Hello! 👋 Welcome to *${store.name}*${store.tagline ? ` — ${store.tagline}` : ""}${offer}\n\nHow can I help you? Type *human* anytime to talk to our team.`,
+    };
+  }
+  return { text: `Thanks for your message! ${ask}${offer}\n\nType *human* to talk to our team.` };
 }

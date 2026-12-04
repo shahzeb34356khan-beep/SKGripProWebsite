@@ -9,13 +9,13 @@
  *   relayFor: "<customer>"          (optional) owner can swipe-reply to this message to answer that customer
  *   ifFailed: "<text>"              (optional) tell the owner this if sending fails
  */
-import { loadCatalog } from "./catalog.js";
+import { loadBusiness } from "./catalog.js";
 import { buildSystemPrompt } from "./prompt.js";
 import { ruleReply } from "./rules.js";
 import { aiReply } from "./ai.js";
 import * as memory from "./memory.js";
 
-const catalog = loadCatalog();
+const catalog = loadBusiness();
 const systemPrompt = buildSystemPrompt(catalog);
 const HANDOFF_HOURS = Number(process.env.HUMAN_HANDOFF_HOURS || 12);
 
@@ -144,7 +144,7 @@ async function handleCustomer(msg, owner) {
     const recent = memory.getHistory(msg.from).filter((m) => m.role === "user").slice(-5).map((m) => `- ${m.content}`).join("\n");
     actions.push({
       to: owner, relayFor: msg.from,
-      text: `🛒 New order request from ${label(msg)}:\n${recent}\n\n↩️ Swipe-reply to this message to confirm price, availability and shipping with them.`,
+      text: `🛒 New order request for ${catalog.store.name} from ${label(msg)}:\n${recent}\n\n↩️ Swipe-reply to this message to confirm price, availability${catalog.kind === "shop" ? "" : " and shipping"} with them.`,
     });
   } else if (result.handoff) {
     memory.pauseBot(msg.from, HANDOFF_HOURS);
