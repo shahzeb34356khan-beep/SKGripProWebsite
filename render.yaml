@@ -25,6 +25,8 @@ services:
         value: claude-opus-5-5
       - key: HUMAN_HANDOFF_HOURS
         value: "12"
+      - key: WHATSAPP_PROVIDER
+        value: meta           # change to "dualhook" when using Dualhook
       - key: WHATSAPP_VERIFY_TOKEN
         generateValue: true   # Render creates a random value; copy it into Meta's webhook settings
       # Secrets: Render asks you to paste these when you create the Blueprint.
@@ -37,4 +39,9 @@ services:
       - key: ANTHROPIC_API_KEY
         sync: false
       - key: OWNER_NOTIFY_NUMBER
+        sync: false
+      # Only for WHATSAPP_PROVIDER=dualhook:
+      - key: DUALHOOK_API_KEY
+        sync: false
+      - key: WEBHOOK_SECRET
         sync: false

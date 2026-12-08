@@ -18,6 +18,9 @@ import * as memory from "./memory.js";
 const catalog = loadCatalog();
 const systemPrompt = buildSystemPrompt(catalog);
 const HANDOFF_HOURS = Number(process.env.HUMAN_HANDOFF_HOURS || 12);
+// With Dualhook (Coexistence) the owner sees every chat in the WhatsApp Business app,
+// so there is no need to forward customer messages to the owner's personal number.
+const COEXISTENCE = (process.env.WHATSAPP_PROVIDER || "").toLowerCase() === "dualhook";
 
 export { catalog };
 
@@ -92,7 +95,7 @@ function handleOwner(msg) {
 /** A human is handling this chat: pass everything on to the owner, say nothing to the customer. */
 function forwardToOwner(msg, owner) {
   if (msg.text) memory.addTurn(msg.from, "user", msg.text);
-  if (!owner) return [];
+  if (!owner || COEXISTENCE) return []; // with Coexistence the owner already sees it in the app
   if (msg.media) {
     return [{
       to: owner, media: msg.media, relayFor: msg.from,
@@ -119,6 +122,12 @@ async function handleCustomer(msg, owner) {
       : `Thanks, we received your ${MEDIA_WORD[msg.type] || "file"}! 📎 A team member will check it and reply soon.`;
     memory.addTurn(msg.from, "user", text || `[sent a ${MEDIA_WORD[msg.type] || msg.type}]`);
     memory.addTurn(msg.from, "assistant", thanks);
+    if (COEXISTENCE) {
+      const alert = owner
+        ? [{ to: owner, text: `📎 ${label(msg)} sent a ${MEDIA_WORD[msg.type] || msg.type}. Please reply in the WhatsApp Business app.` }]
+        : [];
+      return [{ to: msg.from, text: thanks }, ...alert];
+    }
     return [{ to: msg.from, text: thanks }, ...forwardToOwner({ ...msg, text: "" }, owner)];
   }
 
@@ -137,7 +146,9 @@ async function handleCustomer(msg, owner) {
     actions.push({
       to: owner, relayFor: msg.from,
       text: `🙋 ${label(msg)} needs a human.\nLast message: "${text}"\n\n` +
-        `↩️ *Swipe-reply to this message* to answer them. Their next messages will be forwarded to you.\n` +
+        (COEXISTENCE
+          ? `Reply to them in the WhatsApp Business app (or swipe-reply here).\n`
+          : `↩️ *Swipe-reply to this message* to answer them. Their next messages will be forwarded to you.\n`) +
         `Send "bot on ${msg.from}" to give the chat back to the bot.`,
     });
   } else if (owner && result.order) {
@@ -150,6 +161,16 @@ async function handleCustomer(msg, owner) {
     memory.pauseBot(msg.from, HANDOFF_HOURS);
   }
   return actions;
+}
+
+/**
+ * Coexistence (Dualhook): the owner replied to a customer from the WhatsApp Business app.
+ * The bot steps back from that chat so it doesn't talk over the owner, and remembers
+ * what the owner said so its later answers make sense.
+ */
+export function handleEcho(echo) {
+  memory.pauseBot(echo.to, HANDOFF_HOURS);
+  if (echo.text) memory.addTurn(echo.to, "assistant", echo.text);
 }
 
 /**

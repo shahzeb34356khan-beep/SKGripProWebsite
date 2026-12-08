@@ -79,6 +79,31 @@ Any Node.js 22 host works too (Railway, a VPS…): root directory `whatsapp-agen
 | `src/whatsapp.js` | Sends messages and verifies that webhooks come from Meta |
 | `src/memory.js` | Chat history, duplicate checks, paused chats (in memory) |
 
+## Using Dualhook instead (keep the WhatsApp Business app)
+
+With Meta's Cloud API directly, your number can't stay logged in to the WhatsApp app. [Dualhook](https://dualhook.com) uses Meta's **Coexistence** feature: the bot answers customers, and you can still read and reply to every chat yourself in the **WhatsApp Business app** on your phone.
+
+**How the bot behaves with Dualhook**
+- When you reply to a customer from the WhatsApp Business app, the bot steps back from that chat for `HUMAN_HANDOFF_HOURS`. Send `bot on <number>` from your personal number to hand it back sooner.
+- Customer messages in chats you're handling are **not** forwarded to your personal number, because you already see them in the app. You still get short alerts on `OWNER_NOTIFY_NUMBER` (optional) when someone asks for a human, places an order or sends a photo.
+- Users who hide their phone number behind a WhatsApp username are skipped. The bot needs a number to reply, so answer those in the app.
+
+**Setup**
+1. Sign up at dualhook.com and connect 923454827323 with **Coexistence** (WhatsApp Business app). Keep the number in the app.
+2. In the connection's **Overview**, create an API key (`dh_live_…`, shown once) and copy the **Phone number ID**.
+3. Make up a long secret of letters and numbers, at least 16 characters, e.g. `skgrip7Kq29XmP41vRtz`.
+4. In Render → **Environment**, set:
+   - `WHATSAPP_PROVIDER` = `dualhook`
+   - `DUALHOOK_API_KEY` = your `dh_live_…` key
+   - `WEBHOOK_SECRET` = the secret from step 3
+   - `WHATSAPP_PHONE_NUMBER_ID` = the Phone number ID from Dualhook
+   - `WHATSAPP_VERIFY_TOKEN` = any simple word, e.g. `skgrip2026verify`
+
+   `WHATSAPP_TOKEN` and `WHATSAPP_APP_SECRET` aren't used with Dualhook.
+5. In Dualhook, set the webhook URL to `https://YOUR-RENDER-URL/webhook/<WEBHOOK_SECRET>` and the verify token to the same value as `WHATSAPP_VERIFY_TOKEN`.
+
+> **Why a secret address?** With Dualhook, Meta signs webhooks with Dualhook's own key, which you can't check. So the bot only accepts messages sent to the secret address, and rejects anything that isn't a WhatsApp payload for your number. Keep the address private, like a password.
+
 ## Talking to customers yourself
 
 The shop number is connected to the bot, so it no longer works in the WhatsApp app. You talk to customers through the bot from your personal number (`OWNER_NOTIFY_NUMBER`):

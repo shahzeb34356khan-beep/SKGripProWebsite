@@ -8,8 +8,8 @@ process.env.OWNER_NOTIFY_NUMBER = "923001111111";
 const { loadCatalog } = await import("../src/catalog.js");
 const { ruleReply } = await import("../src/rules.js");
 const { buildSystemPrompt } = await import("../src/prompt.js");
-const { validSignature, extractMessages } = await import("../src/whatsapp.js");
-const { handleMessage, normalizeNumber } = await import("../src/agent.js");
+const { validSignature, extractMessages, extractEchoes } = await import("../src/whatsapp.js");
+const { handleMessage, handleEcho, normalizeNumber } = await import("../src/agent.js");
 const memory = await import("../src/memory.js");
 
 const catalog = loadCatalog();
@@ -118,4 +118,30 @@ test("customer photos are acknowledged and forwarded to the owner", async () => 
 test("owner gets help for unknown messages, reactions are ignored", async () => {
   assert.match((await handleMessage({ from: OWNER, type: "text", text: "hi" }))[0].text, /Swipe-reply/);
   assert.deepEqual(await handleMessage({ from: "923006666666", type: "reaction", text: "" }), []);
+});
+
+test("coexistence: owner replying from the WhatsApp Business app pauses the bot for that chat", async () => {
+  const c = "923005555555";
+  const payload = { object: "whatsapp_business_account", entry: [{ changes: [{ field: "smb_message_echoes", value: {
+    metadata: { phone_number_id: "123" },
+    message_echoes: [{ from: "923454827323", to: c, id: "e1", type: "text", text: { body: "Hi, Rs 2500 for the stand" } }],
+  } }] }] };
+  const echoes = extractEchoes(payload);
+  assert.deepEqual(echoes, [{ to: c, type: "text", text: "Hi, Rs 2500 for the stand" }]);
+  assert.deepEqual(extractMessages(payload), []); // echoes are not customer messages
+  handleEcho(echoes[0]);
+  const next = await handleMessage({ from: c, type: "text", text: "ok I want 2" });
+  assert.equal(toCustomer(next, c).length, 0); // the owner is talking to them now
+  assert.equal(toOwner(next).length, 1);
+});
+
+test("ignores webhook events for other numbers and username-only senders", () => {
+  process.env.WHATSAPP_PHONE_NUMBER_ID = "123";
+  const msg = (pid, from) => ({ entry: [{ changes: [{ field: "messages", value: {
+    metadata: { phone_number_id: pid }, messages: [{ id: "x", ...(from ? { from } : {}), type: "text", text: { body: "hi" } }],
+  } }] }] });
+  assert.equal(extractMessages(msg("123", "92300")).length, 1);
+  assert.equal(extractMessages(msg("999", "92300")).length, 0);
+  assert.equal(extractMessages(msg("123", null)).length, 0);
+  delete process.env.WHATSAPP_PHONE_NUMBER_ID;
 });
