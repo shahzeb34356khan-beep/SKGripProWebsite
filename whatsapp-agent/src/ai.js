@@ -1,28 +1,42 @@
 /** AI replies with Claude. Returns null when AI is off or fails, so the caller can fall back to rules. */
 import Anthropic from "@anthropic-ai/sdk";
 
-const MODEL = process.env.CLAUDE_MODEL || "claude-opus-5-5";
-let client = null;
+const env = () => globalThis.process?.env || {};
 
 export function aiEnabled() {
-  return Boolean(process.env.ANTHROPIC_API_KEY);
-}
-
-function getClient() {
-  if (!client) client = new Anthropic({ timeout: 60_000, maxRetries: 2 });
-  return client;
+  return Boolean(env().ANTHROPIC_API_KEY);
 }
 
 /**
+ * Makes an aiReply function. Used directly by the Cloudflare Worker (keys come from its
+ * bindings); the Render server uses the aiReply export below, which reads .env.
+ * Returns a function that resolves to null when there is no key or the AI fails,
+ * so the caller can fall back to keyword replies.
+ */
+export function createAiReply({ apiKey, model = "claude-opus-5-5" } = {}) {
+  if (!apiKey) return async () => null;
+  const client = new Anthropic({ apiKey, timeout: 60_000, maxRetries: 2 });
+  return (systemPrompt, history) => callClaude(client, model || "claude-opus-5-5", systemPrompt, history);
+}
+
+let nodeReply = null;
+/** Render / Node: reads ANTHROPIC_API_KEY and CLAUDE_MODEL from .env on first use. */
+export function aiReply(systemPrompt, history) {
+  nodeReply ||= createAiReply({ apiKey: env().ANTHROPIC_API_KEY, model: env().CLAUDE_MODEL });
+  return nodeReply(systemPrompt, history);
+}
+
+/**
+ * @param {Anthropic} client
+ * @param {string} model
  * @param {string} systemPrompt
  * @param {Anthropic.Beta.BetaMessageParam[]} history  alternating user/assistant turns, ending with the user
  * @returns {Promise<{text: string, handoff: boolean, order: boolean} | null>}
  */
-export async function aiReply(systemPrompt, history) {
-  if (!aiEnabled()) return null;
+async function callClaude(client, model, systemPrompt, history) {
   try {
-    const response = await getClient().beta.messages.create({
-      model: MODEL,
+    const response = await client.beta.messages.create({
+      model,
       max_tokens: 16000,
       // Chat replies don't need deep reasoning: low effort keeps answers fast and cheap.
       output_config: { effort: "low" },

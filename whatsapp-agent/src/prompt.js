@@ -1,5 +1,5 @@
 /** Builds the system prompt that tells Claude how to answer customers. */
-import { priceText, productUrl } from "./catalog.js";
+import { priceText, productUrl } from "./format.js";
 
 export function buildSystemPrompt(catalog) {
   const { store, products } = catalog;

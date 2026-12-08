@@ -4,13 +4,20 @@
   "description": "WhatsApp auto-reply agent for SK GRIP PRO customers (WhatsApp Cloud API + Claude).",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "start": "node --env-file-if-exists=.env src/server.js",
     "chat": "node --env-file-if-exists=.env scripts/chat.js",
-    "test": "node --test"
+    "test": "node --test",
+    "cf:dev": "wrangler dev",
+    "cf:deploy": "wrangler deploy"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.15.0"
+  },
+  "devDependencies": {
+    "wrangler": "^4.171.1"
   }
 }

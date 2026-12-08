@@ -1,2 +1,5 @@
 node_modules/
 .env
+worker/catalog-data.js
+.wrangler/
+.dev.vars

@@ -2,7 +2,7 @@
  * Keyword replies. Used when no ANTHROPIC_API_KEY is set, or as a backup when
  * the AI is unavailable. Understands simple English and Roman Urdu.
  */
-import { priceText, productUrl } from "./catalog.js";
+import { priceText, productUrl } from "./format.js";
 
 const has = (text, words) => words.some((w) => new RegExp(`\\b${w}\\b`, "i").test(text));
 

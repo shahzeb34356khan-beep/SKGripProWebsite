@@ -1,0 +1,31 @@
+# Cloudflare Workers config for the SK GRIP PRO WhatsApp bot (Meta WhatsApp Cloud API).
+# Setup steps: see "Run it on Cloudflare Workers" in README.md.
+name = "skgrippro-whatsapp-bot"
+main = "worker/index.js"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Copies the products and store details from the website's js/ files into the Worker.
+[build]
+command = "node scripts/build-catalog.js"
+
+# Settings that are not secret. Secrets are added with `npx wrangler secret put NAME`:
+#   WHATSAPP_TOKEN, WHATSAPP_APP_SECRET, WHATSAPP_VERIFY_TOKEN, ANTHROPIC_API_KEY
+[vars]
+WHATSAPP_PHONE_NUMBER_ID = ""   # Meta > WhatsApp > API Setup > Phone number ID
+OWNER_NOTIFY_NUMBER = ""        # your personal WhatsApp number, digits only, e.g. 923001234567
+HUMAN_HANDOFF_HOURS = "12"
+CLAUDE_MODEL = "claude-opus-5-5"
+GRAPH_API_VERSION = "v21.0"
+
+# The bot's memory (chat history, paused chats, relay). Included in the Workers Free plan.
+[[durable_objects.bindings]]
+name = "BOT_STATE"
+class_name = "BotState"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["BotState"]
+
+[observability]
+enabled = true

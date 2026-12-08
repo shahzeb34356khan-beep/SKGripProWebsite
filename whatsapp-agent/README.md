@@ -130,3 +130,39 @@ In the terminal simulator (`npm run chat`), start a line with `owner:` to act as
 - Chat history and paused chats are kept in memory, so they reset when the server restarts.
 - WhatsApp only lets businesses send free-form replies within 24 hours of the customer's last message. The bot always replies immediately, so this is fine. Alerts and forwarded messages reach you only if your personal number has messaged the shop number in the last 24 hours. Any command counts, so this happens naturally when you use the relay. Otherwise, send it "help" once a day.
 - AI replies use the `claude-opus-5-5` model (change it with `CLAUDE_MODEL`). Each reply costs a small amount of API credit.
+
+## Run it on Cloudflare Workers (instead of Render)
+
+The same bot also runs on Cloudflare Workers (Meta WhatsApp Cloud API only). Unlike
+Render's free plan, it never "sleeps", and its memory (chat history, paused chats,
+relay) is saved in a Durable Object, so it survives restarts and deploys.
+
+Files: `wrangler.toml`, `worker/index.js`, `scripts/build-catalog.js` (copies the
+products from the website's `js/` files into the Worker on every deploy).
+
+1. Make a free account at https://dash.cloudflare.com.
+2. On a computer with Node 22, in the `whatsapp-agent` folder:
+   ```
+   npm ci
+   npx wrangler login
+   ```
+3. Open `wrangler.toml` and fill in `WHATSAPP_PHONE_NUMBER_ID` and `OWNER_NOTIFY_NUMBER`.
+4. Add the secrets (each command asks you to paste the value; it is never saved in the code):
+   ```
+   npx wrangler secret put WHATSAPP_TOKEN
+   npx wrangler secret put WHATSAPP_APP_SECRET
+   npx wrangler secret put WHATSAPP_VERIFY_TOKEN
+   npx wrangler secret put ANTHROPIC_API_KEY
+   ```
+5. `npm run cf:deploy`. It prints your Worker address, e.g.
+   `https://skgrippro-whatsapp-bot.<your-name>.workers.dev`.
+6. In Meta > WhatsApp > Configuration, set the Callback URL to that address plus
+   `/webhook`, with the same verify token, and click **Verify and save**.
+   The `messages` webhook field must stay subscribed.
+7. Stop the Render service, so only one bot answers.
+
+Re-run `npm run cf:deploy` after you change products on the website. Logs: Cloudflare
+dashboard > Workers > skgrippro-whatsapp-bot > Logs.
+
+The Free plan allows 100,000 requests a day, which is far more than a small shop needs.
+If the logs ever show "exceeded CPU limit", move to Workers Paid ($5/month).
